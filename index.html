@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Selfie-aware: your photo is the neural network</title>
+<meta name="description" content="Teach a photo to recognise doodles. The colours of the picture are the weights of the network, and it still looks like you.">
+<meta property="og:title" content="Selfie-aware: your photo is the neural network">
+<meta property="og:description" content="The colours of the picture are the weights. Draw on the face and it gets dumber.">
+<meta property="og:image" content="https://ayazai.github.io/selfie-aware/card.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%23f4c430'/><circle cx='5' cy='6' r='1.6' fill='%231a2447'/><circle cx='11' cy='6' r='1.6' fill='%231a2447'/><path d='M4 10q4 4 8 0' stroke='%231a2447' stroke-width='1.6' fill='none'/></svg>">
+<style>
+@font-face { font-family: DG; font-weight: 600; src: url(font/darker-grotesque-latin-600-normal.woff2) format('woff2'); }
+@font-face { font-family: DG; font-weight: 800; src: url(font/darker-grotesque-latin-800-normal.woff2) format('woff2'); }
+:root { --wall: #f4c430; --ink: #1a2447; --paper: #fffaf0; --wrong: #c4260f; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--wall); color: var(--ink); font: 600 21px/1.2 DG, system-ui, sans-serif; }
+main { max-width: 1240px; margin: 0 auto; padding: 28px 28px 20px; display: grid; grid-template-columns: minmax(0, 600px) minmax(0, 1fr); gap: 36px; align-items: start; }
+h1 { font-size: clamp(40px, 4.9vw, 64px); line-height: .86; font-weight: 800; letter-spacing: -.02em; margin: 0 0 12px; min-height: 1.72em; text-wrap: balance; display: flex; align-items: flex-end; }
+p { margin: 0; }
+#sub { min-height: 2.4em; max-width: 34em; }
+canvas { display: block; }
+#frame { position: relative; aspect-ratio: 1; background: var(--ink); }
+#frame > canvas, #frame > video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#face { touch-action: none; cursor: crosshair; }
+#change { image-rendering: pixelated; pointer-events: none; }
+#frame > video { transform: scaleX(-1); }
+#frame.drop { outline: 6px dashed var(--ink); outline-offset: 5px; }
+#says { position: absolute; left: 16px; bottom: 16px; max-width: calc(100% - 32px); background: var(--paper); padding: 1px 16px 7px; font-size: 38px; font-weight: 800; line-height: 1.1; border-radius: 22px 22px 22px 0; pointer-events: none; }
+#shoot { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+button, .file { font: inherit; font-weight: 800; color: var(--ink); background: none; border: 2px solid var(--ink); padding: 5px 14px 9px; line-height: 1; min-height: 42px; cursor: pointer; display: inline-flex; align-items: center; }
+button:hover, .file:hover { background: var(--ink); color: var(--wall); }
+button:disabled { opacity: .4; pointer-events: none; }
+button[aria-pressed=true], button.main { background: var(--ink); color: var(--wall); }
+button.main:hover { background: #2f3d73; }
+button:focus-visible, .file:focus-within, canvas:focus-visible { outline: 3px solid var(--paper); outline-offset: 2px; }
+.file input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.pick { padding: 0; width: 42px; height: 42px; overflow: hidden; }
+.pick img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#desk { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 20px; margin-top: 16px; }
+#padbox { position: relative; }
+#pad { width: 100%; aspect-ratio: 1; background: var(--paper); touch-action: none; cursor: crosshair; }
+#hint { position: absolute; inset: 0; display: grid; place-items: center; font-size: 30px; font-weight: 800; pointer-events: none; opacity: .5; }
+#clear { position: absolute; right: 6px; top: 6px; border: 0; padding: 2px 8px 6px; min-height: 32px; background: var(--paper); color: var(--ink); text-decoration: underline; }
+#words { list-style: none; margin: 0; padding: 0; display: grid; align-content: space-between; }
+#words li { display: grid; grid-template-columns: 5.2em 1fr; align-items: center; line-height: 1; height: 24px; }
+#words span { padding-bottom: 4px; }
+#words i { display: block; height: 12px; width: 100%; background: var(--ink); transform-origin: left; transform: scaleX(0); transition: transform .12s; }
+#words li.top { font-weight: 800; }
+#total { font-size: 34px; font-weight: 800; line-height: 1; margin: 20px 0 6px; font-variant-numeric: tabular-nums; }
+#wall { width: 100%; aspect-ratio: 20 / 5; }
+#note { font-size: 18px; margin-top: 6px; }
+#note b { color: var(--wrong); }
+footer { max-width: 1240px; margin: 0 auto; padding: 6px 28px 28px; font-size: 18px; }
+footer p { max-width: 62em; margin-bottom: 8px; }
+a { color: inherit; }
+@media (max-width: 1020px) {
+  main { grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 16px; max-width: 640px; }
+  .talk { display: contents; }
+  #top { order: -1; }
+  h1, #sub { min-height: 0; }
+  footer { padding: 6px 16px 24px; max-width: 640px; }
+}
+@media (max-width: 520px) { #desk { grid-template-columns: 1fr; } #words { gap: 2px; } #says { font-size: 28px; } }
+</style>
+</head>
+<body>
+<main>
+  <section id="picture">
+    <div id="frame">
+      <canvas id="face" width="1024" height="1024" role="img" aria-label="The picture. Draw on it to damage the network."></canvas>
+      <canvas id="change" width="256" height="256" hidden></canvas>
+      <video id="video" playsinline muted hidden></video>
+      <div id="says" aria-live="polite" hidden></div>
+      <button id="shoot" class="main" hidden>Take photo</button>
+    </div>
+    <div class="row">
+      <button id="teach" class="main" disabled>Teach it</button>
+      <label class="file"><input id="file" type="file" accept="image/*">Use your photo</label>
+      <button id="camera">Camera</button>
+      <button class="pick" data-pic="vanGogh" aria-label="Use Van Gogh's self-portrait"></button>
+      <button class="pick" data-pic="vermeer" aria-label="Use Vermeer's Study of a Young Woman"></button>
+    </div>
+    <div class="row" id="after" hidden>
+      <button id="save">Save picture</button>
+      <button id="diff" aria-pressed="false">Show what changed</button>
+      <button id="undo" disabled>Undo scribbles</button>
+    </div>
+  </section>
+  <section class="talk">
+    <div id="top">
+      <h1 id="head">This is just a painting.</h1>
+      <p id="sub">Loading the doodles…</p>
+    </div>
+    <div>
+      <div id="desk">
+        <div id="padbox">
+          <canvas id="pad" width="500" height="500" role="img" aria-label="Draw a doodle here"></canvas>
+          <div id="hint">Draw here</div>
+          <button id="clear" hidden>Clear</button>
+        </div>
+        <ul id="words"></ul>
+      </div>
+      <p id="total">&nbsp;</p>
+      <canvas id="wall" width="1120" height="280" role="img" aria-label="100 of the test doodles. Dark ones are named correctly, red ones are wrong."></canvas>
+      <p id="note">100 of the 2,000 test doodles. Dark: named right. <b>Red: wrong.</b></p>
+    </div>
+  </section>
+</main>
+<footer>
+  <p>The average colours of the picture's 4×4 patches are the network's 196,236 weights. One lesson moves each by about 12 levels out of 255 at most. Your photo stays in this browser.</p>
+  <p><a href="https://github.com/AyazAI/selfie-aware">Code and how it works</a>. Doodles: <a href="https://quickdraw.withgoogle.com/data">Quick, Draw!</a> by Google, CC BY 4.0. Paintings: The Met, Open Access.</p>
+</footer>
+<script src="doodles.js"></script>
+<script src="pictures.js"></script>
+<script src="brain.js"></script>
+<script src="page.js"></script>
+</body>
+</html>
